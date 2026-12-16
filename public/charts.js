@@ -84,7 +84,7 @@
         .textContent = data.range === '24h' ? clock(t) : weekday(t);
     }
     svgEl('line', { class: 'axis', x1: plot.x, x2: plot.x + plot.w, y1: plot.y + plot.h, y2: plot.y + plot.h }, svg);
-    return { svg, plot, sx, sy, n, w };
+    return { svg, plot, sx, sy, n, w, top };
   }
 
   function hover(fig, f, rows, onIndex) {
@@ -161,27 +161,53 @@
     });
   }
 
-  // Columns stacked from the baseline, 2px apart, rounded only at the top
+  // Columns stacked from the baseline, 2px apart, rounded only at the top. After a cheetah
+  // block resets the difficulty, a period can hold thousands of blocks; the scale is cut at
+  // what ordinary periods need, and a taller column is cut there too, broken and labelled.
+  // A kind with any block keeps at least 3px, so a single spike block shows.
   function columnChart(fig, series, fmt, label, target) {
     const totals = data.buckets.map((_, i) => series.reduce((s, x) => s + x.values[i], 0));
-    const f = frame(fig, Math.max(target || 0, ...totals), fmt, label);
+    const most = Math.max(target || 0, ...totals);
+    const sorted = totals.filter((t) => t > 0).sort((a, b) => a - b);
+    const p90 = sorted.length ? sorted[Math.floor(sorted.length * 0.9)] : 0;
+    const cap = Math.min(most, Math.max((target || 0) * 2, p90 * 1.5, 1));
+    const f = frame(fig, cap, fmt, label);
     const slot = f.plot.w / f.n;
     const bw = Math.max(1, Math.min(24, slot - 2));
+    const base = f.plot.y + f.plot.h;
     const cols = [];
     for (let i = 0; i < f.n; i++) {
       const g = svgEl('g', { class: 'col' }, f.svg);
       cols.push(g);
-      let y = f.plot.y + f.plot.h;
+      const x = f.sx(i) - bw / 2;
       const parts = series.filter((s) => s.values[i] > 0);
+      let below = base;
+      let sum = 0;
       parts.forEach((s, k) => {
-        const h = f.plot.y + f.plot.h - f.sy(s.values[i]) - (k ? 2 : 0);
+        sum += s.values[i];
+        const gap = k ? 2 : 0;
+        let y = Math.max(f.plot.y, f.sy(Math.min(sum, f.top)));
+        if (below - gap - y < 3) y = below - gap - 3;
+        const h = below - gap - y;
         if (h <= 0) return;
-        const x = f.sx(i) - bw / 2;
-        const top = y - (k ? 2 : 0) - h;
         const r = k === parts.length - 1 ? Math.min(4, bw / 2, h) : 0;
-        svgEl('path', { d: `M${x},${top + h} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${top + h} Z`, fill: s.color }, g);
-        y = top;
+        svgEl('path', { d: `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${y + h} Z`, fill: s.color }, g);
+        below = y;
       });
+      if (totals[i] > f.top) {
+        // A break across the cut column
+        const by = f.plot.y + 6;
+        svgEl('path', { d: `M${x - 1},${by + 3} L${x + bw + 1},${by - 1} M${x - 1},${by + 7} L${x + bw + 1},${by + 3}`, stroke: SURFACE, 'stroke-width': 2, fill: 'none' }, g);
+      }
+    }
+    // The real total above the tallest cut column of each run of them; neighbours' labels
+    // would overlap, and the hover gives each one
+    for (let i = 0; i < f.n; i++) {
+      if (!(totals[i] > f.top) || totals[i - 1] > f.top) continue;
+      let j = i;
+      let best = i;
+      while (j < f.n && totals[j] > f.top) { if (totals[j] > totals[best]) best = j; j++; }
+      svgEl('text', { class: 'tick', x: f.sx(best), y: f.plot.y - 3, 'text-anchor': 'middle' }, cols[best]).textContent = fmtCompact(totals[best]);
     }
     if (target) {
       const ty = f.sy(target);
