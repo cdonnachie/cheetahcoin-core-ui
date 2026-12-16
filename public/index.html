@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cheetahcoin Core</title>
+  <link rel="icon" href="logomark.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script src="globe.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="charts.js" defer></script>
+  <script src="settings.js" defer></script>
+  <script src="qr.js" defer></script>
+  <script src="wallet.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="logomark.png" alt="" class="mark">
+      <div>
+        <h1>Cheetahcoin Core</h1>
+        <p class="sub"><span id="version">Cheetahcoin node</span> <span id="network" class="badge" hidden></span></p>
+      </div>
+    </div>
+    <span id="pill" class="pill pill-wait">Connecting</span>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <canvas id="globe" class="globe" role="img" aria-label="Globe with a line from this node to each peer"></canvas>
+      <div class="hero-body">
+        <p class="hero-state"><span id="state-dot" class="dot"></span><span id="state-word">Connecting</span> <span id="state-for" class="muted"></span></p>
+        <div class="hero-foot">
+          <p class="label" id="sync-label">Blockchain</p>
+          <p class="big"><span id="sync-word">Waiting</span> <span id="sync-pct" class="muted"></span></p>
+          <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+          <p class="muted small" id="sync-note">Waiting for the node.</p>
+        </div>
+      </div>
+      <p class="globe-note small muted" id="globe-note"></p>
+    </section>
+
+    <div id="warnings"></div>
+
+    <section class="tiles">
+      <div class="card tile"><p class="label">Peers</p><p class="mid" id="peers">–</p><p class="muted small" id="peers-split"></p></div>
+      <div class="card tile"><p class="label">Mempool</p><p class="mid" id="mempool">–</p><p class="muted small" id="mempool-size"></p></div>
+      <div class="card tile"><p class="label">Latest block</p><p class="mid" id="tip-age">–</p><p class="muted small" id="tip-note"></p></div>
+      <div class="card tile"><p class="label">Traffic</p><p class="mid" id="traffic-in">–</p><p class="muted small" id="traffic"></p></div>
+    </section>
+
+    <section class="tiles two">
+      <div class="card tile">
+        <p class="label">Mining <span class="algo">SHA256d</span></p>
+        <dl class="pairs">
+          <dt>Normal difficulty</dt><dd class="mono" id="difficulty">–</dd>
+          <dt>Est. hashrate, 24 h</dt><dd class="mono" id="hashrate">–</dd>
+        </dl>
+        <p class="muted small" id="difficulty-note"></p>
+        <p class="muted small">Estimated from normal blocks only: cheetah blocks need almost no work.</p>
+      </div>
+      <div class="card tile">
+        <p class="label">Block mix</p>
+        <table class="mix">
+          <thead><tr><th></th><th class="num">24 h</th><th class="num">7 days</th></tr></thead>
+          <tbody>
+            <tr><td><span class="kind kind-normal"></span>Normal</td><td class="num mono" id="mix-24h-normal">–</td><td class="num mono" id="mix-7d-normal">–</td></tr>
+            <tr><td><span class="kind kind-cheetah"></span>Cheetah</td><td class="num mono" id="mix-24h-cheetah">–</td><td class="num mono" id="mix-7d-cheetah">–</td></tr>
+            <tr><td><span class="kind kind-spike"></span>Spike</td><td class="num mono" id="mix-24h-spike">–</td><td class="num mono" id="mix-7d-spike">–</td></tr>
+          </tbody>
+        </table>
+        <p class="muted small" id="mix-note">A block more than 4 minutes after the last one is a cheetah block, at difficulty 0.002; one within 80 seconds may be a spike, too hard to mine.</p>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="blocks">Latest blocks</button>
+      <button role="tab" aria-selected="false" data-tab="charts">Charts</button>
+      <button role="tab" aria-selected="false" data-tab="peers">Peers</button>
+      <button role="tab" aria-selected="false" data-tab="wallet">Wallet</button>
+      <button role="tab" aria-selected="false" data-tab="connect">Connect</button>
+      <button role="tab" aria-selected="false" data-tab="settings">Settings</button>
+    </nav>
+
+    <section class="card panel" id="tab-blocks">
+      <ol id="blocks" class="blocks"><li class="muted">Waiting for the node.</li></ol>
+    </section>
+
+    <section class="card panel charts" id="tab-charts" hidden>
+      <div class="chart-bar">
+        <div class="seg" role="group" aria-label="Time range">
+          <button data-range="24h">24 hours</button><button data-range="7d">7 days</button>
+        </div>
+        <p class="muted small" id="charts-status" aria-live="polite"></p>
+      </div>
+      <div id="charts-body" hidden>
+        <p class="small" id="charts-summary"></p>
+
+        <div class="multiples">
+          <figure><h2>Estimated hashrate <span class="muted small" id="latest-hash"></span></h2><div class="chart" id="chart-hash"></div></figure>
+          <figure><h2>Normal difficulty</h2><div class="chart" id="chart-diff"></div></figure>
+        </div>
+
+        <h2>Blocks found <span class="muted small" id="chart-period"></span></h2>
+        <p class="legend small">
+          <span><span class="kind kind-normal"></span>Normal</span>
+          <span><span class="kind kind-cheetah"></span>Cheetah</span>
+          <span><span class="kind kind-spike"></span>Spike</span>
+        </p>
+        <div class="chart" id="chart-blocks"></div>
+
+        <p><button class="btn" id="charts-table-toggle">Show as table</button></p>
+        <div class="scroll" id="charts-table" hidden>
+          <table class="peers">
+            <thead><tr><th>Time</th><th class="num">Normal</th><th class="num">Cheetah</th><th class="num">Spike</th><th class="num">Est. hashrate</th><th class="num">Normal difficulty</th></tr></thead>
+            <tbody id="chart-rows"></tbody>
+          </table>
+        </div>
+        <p class="muted small chart-foot">Hashrate is estimated from the difficulty of the normal blocks found, since cheetah blocks need almost no work and spike blocks are almost never found. Difficulty is the average of the normal blocks in each period. Times are your local time.</p>
+      </div>
+    </section>
+
+    <section class="card panel" id="tab-peers" hidden>
+      <div class="scroll">
+        <table class="peers">
+          <thead><tr><th>Address</th><th>Network</th><th>Direction</th><th>Client</th><th class="num">Height</th><th class="num">Ping</th><th class="num">Connected</th></tr></thead>
+          <tbody id="peer-rows"><tr><td colspan="7" class="muted">No peers yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card panel" id="tab-wallet" hidden>
+      <h2>This node's wallet</h2>
+      <p class="muted">What the node holds, and addresses to send to it. This page cannot send or sign anything.</p>
+
+      <dl class="pairs wide">
+        <dt>CHTA balance</dt><dd class="mono" id="chta-balance">–</dd>
+        <dt id="chta-maturing-label" hidden>Mined, maturing</dt><dd class="mono" id="chta-maturing" hidden>–</dd>
+        <dt id="chta-unconfirmed-label" hidden>Unconfirmed</dt><dd class="mono" id="chta-unconfirmed" hidden>–</dd>
+      </dl>
+      <p class="muted small" id="maturing-note" hidden>Coins this node mined can be spent once their block has 100 confirmations.</p>
+
+      <h2>Keeping the wallet</h2>
+      <p class="muted small">This wallet has no recovery words. Its keys live only in <code>wallet.dat</code> in the node's data directory, so a backup of that file is the way to keep it. Umbrel's backups include it.</p>
+
+      <h2>Receive</h2>
+      <p class="muted small">Send CHTA to an address of this wallet. Each new address is a fresh one; earlier ones keep working.</p>
+      <div class="receive">
+        <div class="receive-text">
+          <p><button class="btn" id="new-address">New address</button></p>
+          <p class="receive-addr" id="receive-addr-row" hidden><code id="receive-addr"></code> <button class="copy" data-copy="receive-addr">Copy</button></p>
+          <p class="small" id="receive-msg" role="status"></p>
+        </div>
+        <div class="qr" id="receive-qr" hidden></div>
+      </div>
+
+      <h2>Addresses <span class="muted small" id="address-count"></span></h2>
+      <div class="scroll">
+        <table class="peers">
+          <thead><tr><th>Address</th><th class="num">CHTA held</th><th class="num">Maturing</th><th></th></tr></thead>
+          <tbody id="address-rows"><tr><td colspan="4" class="muted">Waiting for the node.</td></tr></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="address-note" hidden></p>
+
+      <h2>Encryption <span class="state" id="enc-state"></span></h2>
+      <div id="enc-none" hidden>
+        <p class="muted small">Without encryption, the wallet's keys sit on disk as they are, and so in any copy or backup of it. A passphrase protects them. The node restarts to do it, and from then on starts locked. Encrypting also starts a new set of keys, so make a new backup afterwards. Encryption cannot be taken off again; the passphrase can be changed. If you forget it, nothing gets the wallet back.</p>
+        <form class="wallet-form" id="encrypt-form" novalidate>
+          <label>New passphrase <input type="password" id="enc-pass" autocomplete="new-password" minlength="8"></label>
+          <label>Repeat it <input type="password" id="enc-pass2" autocomplete="new-password"></label>
+          <button type="submit" class="primary">Encrypt and restart node</button>
+        </form>
+      </div>
+      <div id="enc-locked" hidden>
+        <p class="muted small">Locked: the wallet can receive, but nothing can sign with it. While it is unlocked, anything with the RPC password can spend from it.</p>
+        <form class="wallet-form" id="unlock-form" novalidate>
+          <label>Passphrase <input type="password" id="unlock-pass" autocomplete="current-password"></label>
+          <label>For <select id="unlock-for">
+            <option value="600">10 minutes</option>
+            <option value="3600">1 hour</option>
+            <option value="86400">1 day</option>
+            <option value="100000000" selected>Until the node restarts</option>
+          </select></label>
+          <button type="submit" class="primary">Unlock</button>
+        </form>
+      </div>
+      <div id="enc-unlocked" hidden>
+        <p class="muted small" id="unlocked-note"></p>
+        <p><button class="btn" id="lock-now">Lock now</button></p>
+      </div>
+      <details id="change-pass" hidden>
+        <summary class="small">Change the passphrase</summary>
+        <form class="wallet-form" id="change-form" novalidate>
+          <label>Current passphrase <input type="password" id="change-old" autocomplete="current-password"></label>
+          <label>New passphrase <input type="password" id="change-new" autocomplete="new-password" minlength="8"></label>
+          <label>Repeat it <input type="password" id="change-new2" autocomplete="new-password"></label>
+          <button type="submit" class="primary">Change passphrase</button>
+        </form>
+      </details>
+      <p class="small" id="enc-msg" role="status"></p>
+    </section>
+
+    <section class="card panel" id="tab-connect" hidden>
+      <h2>Other Cheetahcoin nodes</h2>
+      <p class="muted">Peers reach this node on its P2P port. Forward the port on your router to accept connections from outside your network.</p>
+      <dl class="pairs wide">
+        <dt>P2P address</dt><dd><code id="p2p-addr">–</code> <button class="copy" data-copy="p2p-addr">Copy</button></dd>
+      </dl>
+      <h2>Apps on this Umbrel</h2>
+      <p class="muted">RPC is reachable from other apps on this device only, not from your network. An app installed from the same app store receives these from Umbrel automatically; something you configure by hand, such as a mining pool, needs them typed in.</p>
+      <dl class="pairs wide">
+        <dt>RPC host</dt><dd><code id="rpc-host">–</code> <button class="copy" data-copy="rpc-host">Copy</button></dd>
+        <dt>RPC port</dt><dd><code id="rpc-port">–</code> <button class="copy" data-copy="rpc-port">Copy</button></dd>
+        <dt>RPC user</dt><dd><code id="rpc-user">–</code> <button class="copy" data-copy="rpc-user">Copy</button></dd>
+        <dt>RPC password</dt><dd><code id="rpc-pass">••••••••</code> <button class="copy" id="reveal">Show</button> <button class="copy" data-copy="rpc-pass">Copy</button></dd>
+      </dl>
+      <p class="muted small">This password lets anything that has it use the node's wallet. Keep <em>Require Umbrel login</em> switched on for this app, under App Settings: it is what stops a browser on your home network opening this page. Other apps installed on this Umbrel can read these credentials from here regardless.</p>
+    </section>
+
+    <section class="card panel settings" id="tab-settings" hidden>
+      <p class="muted" id="settings-off" hidden>Settings can't be changed from this page in this setup. Put them in <code>user.conf</code> in the node's data directory.</p>
+      <form id="settings-form" hidden novalidate>
+        <h2>Peers</h2>
+        <div class="setting">
+          <label for="s-listen">Allow incoming connections</label>
+          <input type="checkbox" class="switch" id="s-listen" data-key="listen">
+          <p class="muted small">Other nodes can connect to yours. For nodes outside your home network, the P2P port must also be forwarded on your router.</p>
+        </div>
+        <div class="setting">
+          <label for="s-maxconnections">Maximum connections</label>
+          <input type="number" id="s-maxconnections" data-key="maxconnections" inputmode="numeric">
+          <p class="muted small">Peers in and out together. Fewer uses less bandwidth and memory.</p>
+        </div>
+        <div class="setting">
+          <label for="s-blocksonly">Blocks only</label>
+          <input type="checkbox" class="switch" id="s-blocksonly" data-key="blocksonly">
+          <p class="muted small">Download new blocks but not unconfirmed transactions. Uses much less bandwidth; the mempool stays empty. A node that mines should leave this off, or its blocks carry no transactions.</p>
+        </div>
+        <div class="setting">
+          <label for="s-maxuploadtarget">Upload limit per day <span class="muted">MiB</span></label>
+          <input type="number" id="s-maxuploadtarget" data-key="maxuploadtarget" inputmode="numeric">
+          <p class="muted small">0 for no limit. Once it is reached, the node stops sending old blocks to peers that are syncing; new blocks are still passed on.</p>
+        </div>
+
+        <h2>Performance</h2>
+        <div class="setting">
+          <label for="s-dbcache">Database cache <span class="muted">MiB</span></label>
+          <input type="number" id="s-dbcache" data-key="dbcache" inputmode="numeric">
+          <p class="muted small" id="dbcache-note">More memory makes the first sync faster.</p>
+        </div>
+        <div class="setting">
+          <label for="s-maxmempool">Mempool size <span class="muted">MB</span></label>
+          <input type="number" id="s-maxmempool" data-key="maxmempool" inputmode="numeric">
+          <p class="muted small">Memory for unconfirmed transactions.</p>
+        </div>
+
+        <div class="settings-actions">
+          <button type="submit" class="primary" id="settings-save">Save and restart node</button>
+          <button type="button" class="btn" id="settings-defaults">Defaults</button>
+          <p class="small" id="settings-msg" role="status"></p>
+        </div>
+        <p class="muted small">Saving restarts the node; it is back within a minute or two, and apps that use it reconnect by themselves. These settings take precedence over the same ones in <code>user.conf</code>.</p>
+      </form>
+    </section>
+  </main>
+
+  <footer class="muted small">
+    <span id="updated">Not updated yet</span> · <a href="https://www.cheetahcoin.org" target="_blank" rel="noopener noreferrer">cheetahcoin.org</a><br>
+    Peer locations are approximate, to the nearest city, looked up on this device. <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>
+  </footer>
+</body>
+</html>
