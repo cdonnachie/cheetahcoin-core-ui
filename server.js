@@ -274,8 +274,8 @@ async function normalDifficulty() {
   return { tip, height: null, difficulty: null, time: null };
 }
 
-// The node's own wallet: what it holds, its addresses, and whether it is encrypted. Nothing
-// here can send or sign. The few changes the page can make are in walletPost.
+// The node's own wallet: what it holds, its addresses, and whether it is encrypted. The changes
+// the page can make, sending and key export among them, are in walletPost.
 const ADDRESSES_SHOWN = 100;
 
 // "none" for a wallet that was never encrypted; unlocked_until is only reported for one that was
@@ -343,6 +343,63 @@ const RPC_PASSPHRASE_INCORRECT = -14;
 
 const isText = (v, max = 1024) => typeof v === 'string' && v.length > 0 && v.length <= max;
 
+// CHTA as typed: up to 8 decimals. Kept as a string to the node, so no float rounding on the way.
+const AMOUNT = /^(?:0|[1-9]\d{0,10})(?:\.\d{1,8})?$/;
+const RPC_INSUFFICIENT_FUNDS = -6;
+// A P2PKH spend: version, counts and locktime; each signed input; each output
+const TX_BASE = 10, TX_INPUT = 148, TX_OUTPUT = 34;
+const coin = (n) => Math.round(n * 1e8) / 1e8;
+
+async function checkAddress(address) {
+  if (!isText(address, 100)) return null;
+  const [v] = await rpcBatch([['validateaddress', [address.trim()]]]);
+  return v && v.isvalid ? v : null;
+}
+
+// Runs fn with the wallet able to sign. A locked wallet is unlocked just for the call and locked
+// again after it; one the user unlocked stays as it was.
+async function withSigning(passphrase, fn) {
+  const [info] = await rpcBatch([['getwalletinfo']]);
+  if (encryptionOf(info).encryption !== 'locked') return fn();
+  if (!isText(passphrase)) return [400, { error: 'Enter the wallet passphrase.' }];
+  await rpcBatch([['walletpassphrase', [passphrase, 60]]]);
+  try {
+    return await fn();
+  } finally {
+    await rpcBatch([['walletlock']]).catch(() => {});
+  }
+}
+
+// What a send costs, without signing or sending anything. fundrawtransaction picks the coins and
+// the fee exactly as sendtoaddress would. "Everything" leaves no room for a fee on top, so its fee
+// is the probe's, scaled from the probe's inputs to every spendable coin.
+async function sendQuote(address, amount, all) {
+  const [balance, unspent] = await rpcBatch([['getbalance'], ['listunspent', [0]]]);
+  const coins = unspent.filter((u) => u.spendable !== false);
+  if (all) {
+    if (!(balance > 0) || !coins.length) return { error: 'The wallet has nothing it can spend yet.' };
+    const probeAmount = Math.min(0.01, balance / 2).toFixed(8);
+    const [raw] = await rpcBatch([['createrawtransaction', [[], { [address]: probeAmount }]]]);
+    const [funded] = await rpcBatch([['fundrawtransaction', [raw]]]);
+    const [decoded] = await rpcBatch([['decoderawtransaction', [funded.hex]]]);
+    const size = (inputs, outputs) => TX_BASE + TX_INPUT * inputs + TX_OUTPUT * outputs;
+    const fee = coin(funded.fee * size(coins.length, 1) / size(decoded.vin.length, decoded.vout.length));
+    return { amount: balance, fee, receives: coin(balance - fee), inputs: coins.length, estimate: true };
+  }
+  const [raw] = await rpcBatch([['createrawtransaction', [[], { [address]: amount }]]]);
+  const [funded] = await rpcBatch([['fundrawtransaction', [raw]]]);
+  return { amount: Number(amount), fee: funded.fee, receives: Number(amount), estimate: false };
+}
+
+async function sendInput({ address, amount, all }) {
+  const valid = await checkAddress(address);
+  if (!valid) return { error: 'That is not a Cheetahcoin address.' };
+  if (all) return { address: valid.address, all: true };
+  const text = typeof amount === 'string' ? amount.trim() : '';
+  if (!AMOUNT.test(text) || !(Number(text) > 0)) return { error: 'Enter an amount in CHTA, up to 8 decimal places.' };
+  return { address: valid.address, amount: text, all: false };
+}
+
 // Each returns [status, body]. A passphrase is passed to the node and dropped: never logged,
 // stored or sent back.
 const WALLET_ACTIONS = {
@@ -381,12 +438,48 @@ const WALLET_ACTIONS = {
     await rpcBatch([['walletpassphrasechange', [old, passphrase]]]);
     return [200, { ok: true }];
   },
+
+  // The confirmation the page shows before a send
+  async quote(body) {
+    const input = await sendInput(body);
+    if (input.error) return [400, input];
+    const q = await sendQuote(input.address, input.amount, input.all);
+    return q.error ? [400, q] : [200, { address: input.address, ...q }];
+  },
+
+  // "Everything" subtracts the fee from the amount, so the wallet ends up empty
+  async send({ passphrase, ...body }) {
+    const input = await sendInput(body);
+    if (input.error) return [400, input];
+    return withSigning(passphrase, async () => {
+      const amount = input.all ? (await rpcBatch([['getbalance']]))[0] : input.amount;
+      if (!(Number(amount) > 0)) return [400, { error: 'The wallet has nothing it can spend yet.' }];
+      const [txid] = await rpcBatch([['sendtoaddress', [input.address, amount, '', '', input.all]]]);
+      const [tx] = await rpcBatch([['gettransaction', [txid]]]);
+      return [200, { txid, fee: tx && tx.fee != null ? -tx.fee : null }];
+    });
+  },
+
+  // One address's private key, for importprivkey in another wallet. Sent back once and kept
+  // nowhere: not logged, not cached.
+  async key({ address, passphrase }) {
+    const valid = await checkAddress(address);
+    if (!valid) return [400, { error: 'That is not a Cheetahcoin address.' }];
+    if (!valid.ismine) return [400, { error: 'This wallet does not hold the key to that address.' }];
+    return withSigning(passphrase, async () => {
+      const [key] = await rpcBatch([['dumpprivkey', [valid.address]]]);
+      return [200, { address: valid.address, key }];
+    });
+  },
 };
 
 // What the node says, in the page's words where they help
 function walletError(e) {
   if (e.code === RPC_PASSPHRASE_INCORRECT) return 'That is not the wallet\'s passphrase.';
   if (e.code === -12) return 'The wallet has run out of new addresses while locked. Unlock it, and it makes more.';
+  // fundrawtransaction says so with a plain -4
+  if (e.code === RPC_INSUFFICIENT_FUNDS || /insufficient funds/i.test(e.message)) return 'The wallet cannot spend that much with the fee on top. Mined coins count once they have 100 confirmations.';
+  if (e.code === -13) return 'The wallet is locked. Enter its passphrase.';
   return e.message;
 }
 

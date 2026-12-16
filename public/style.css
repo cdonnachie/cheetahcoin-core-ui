@@ -191,6 +191,13 @@ button.primary:disabled { background: var(--card-2); color: var(--muted); cursor
 .wallet-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .wallet-form input, .wallet-form select { font: inherit; color: var(--ink); background: var(--night); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-width: 0; width: 220px; max-width: 100%; }
 .wallet-form input:focus-visible, .wallet-form select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.wallet-form label.inline { display: flex; align-items: center; gap: 8px; color: var(--ink); align-self: center; }
+.wallet-form label.inline input { width: auto; }
+#send-to, #key-addr { width: 340px; }
+.confirm { max-width: 680px; margin: 10px 0 4px; padding: 12px 16px; border: 1px solid var(--gold); border-radius: 10px; }
+.confirm code, .key-out code { word-break: break-all; }
+.key-out { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#key-export p { max-width: 680px; }
 #tab-wallet details { margin-top: 12px; }
 #tab-wallet summary { cursor: pointer; color: var(--gold); }
 #enc-msg { margin-top: 8px; }
@@ -227,7 +234,8 @@ footer { padding-top: 22px; padding-bottom: 28px; text-align: center; }
   .blocks li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "h when" "hash hash"; gap: 4px 12px; }
   .blocks .when { text-align: right; }
   .pill { font-size: 12px; padding: 5px 10px; }
-  .wallet-form input, .wallet-form select { width: 100%; }
+  .wallet-form input, .wallet-form select, #send-to, #key-addr { width: 100%; }
+  .wallet-form label.inline input { width: auto; }
   .wallet-form label { flex: 1 1 100%; }
   .card { padding: 16px; }
   .card.hero { padding: 0; }

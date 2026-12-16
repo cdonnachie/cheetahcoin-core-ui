@@ -15,7 +15,7 @@ address, encryption, unlock and lock.
 | `/api/blocks` | `getblockcount`, `getblockhash`, `getblockheader` |
 | `/api/mining` | the latest normal difficulty from the newest headers, and the block mix from the chart history |
 | `/api/wallet` | `getbalance`, `getwalletinfo`, `listunspent`, `listreceivedbyaddress`, `listtransactions` |
-| `/api/wallet/<action>` (POST) | `address`: `getnewaddress`; `unlock`: `walletpassphrase`; `lock`: `walletlock`; `encrypt`: `encryptwallet`; `passphrase`: `walletpassphrasechange` |
+| `/api/wallet/<action>` (POST) | `address`: `getnewaddress`; `unlock`: `walletpassphrase`; `lock`: `walletlock`; `encrypt`: `encryptwallet`; `passphrase`: `walletpassphrasechange`; `quote`: `fundrawtransaction`; `send`: `sendtoaddress`; `key`: `dumpprivkey` |
 | `/api/charts` | `getblockchaininfo`, then `getblockcount`, `getblockhash` and `getblockheader` for the last 7 days of blocks, read once and kept in memory |
 | `/api/events` | `getblockcount` and `getbestblockhash` every 3 seconds; a new tip is passed on to every open page as a server-sent event |
 | `/api/settings` | none to read; saving writes `settings.conf` and calls `stop` |
@@ -122,7 +122,7 @@ by root, and then drops to that user.
 ## The wallet
 
 The Wallet tab shows what the node's wallet holds and gives the user what they need to
-look after it, with nothing that can spend:
+look after it and spend from it:
 
 - **Balance**, with mined coins still maturing and unconfirmed amounts when there are any.
 - **Addresses**: those handed out by `getnewaddress`, held or not, and change addresses
@@ -136,6 +136,12 @@ look after it, with nothing that can spend:
 - **Keeping it**: the wallet is HD but has no recovery words, so `wallet.dat` in the
   node's data directory is the only copy of its keys, and Umbrel's backups include it.
   Encrypting gives an HD wallet a new seed, so the page asks for a new backup afterwards.
+- **Send**: Review builds the transaction with `fundrawtransaction` and shows the fee
+  without signing; Send then calls `sendtoaddress`. "Everything" subtracts the fee from the
+  balance, so its Review fee is an estimate scaled to every spendable coin. A locked wallet
+  takes its passphrase in the form and is locked again straight after.
+- **Private key** of one address (`dumpprivkey`), for `importprivkey` elsewhere: behind a
+  warning and a tick box, shown once, and cleared from the page after two minutes.
 
 Each change needs the same JSON request from the page's origin and trusted proxy as
 Settings. Only one wallet change runs at a time, a wrong passphrase costs a second, and a

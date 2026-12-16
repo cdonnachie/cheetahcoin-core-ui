@@ -289,7 +289,12 @@ function renderWallet(w) {
       btn.textContent = 'QR';
       btn.setAttribute('aria-label', `Show the QR code of ${a.address}`);
       btn.addEventListener('click', () => window.walletPanel && window.walletPanel.showAddress(a.address));
-      td.append(btn);
+      const key = document.createElement('button');
+      key.className = 'copy';
+      key.textContent = 'Key';
+      key.setAttribute('aria-label', `Show the private key of ${a.address}`);
+      key.addEventListener('click', () => window.walletPanel && window.walletPanel.exportKey(a.address));
+      td.append(btn, ' ', key);
       tr.append(td);
       return tr;
     }));

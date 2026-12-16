@@ -131,7 +131,7 @@
 
     <section class="card panel" id="tab-wallet" hidden>
       <h2>This node's wallet</h2>
-      <p class="muted">What the node holds, and addresses to send to it. This page cannot send or sign anything.</p>
+      <p class="muted">What the node holds, addresses to receive with, and sending it on.</p>
 
       <dl class="pairs wide">
         <dt>CHTA balance</dt><dd class="mono" id="chta-balance">–</dd>
@@ -140,8 +140,40 @@
       </dl>
       <p class="muted small" id="maturing-note" hidden>Coins this node mined can be spent once their block has 100 confirmations.</p>
 
+      <h2>Send</h2>
+      <form class="wallet-form send-form" id="send-form" novalidate>
+        <label>To address <input type="text" id="send-to" autocomplete="off" spellcheck="false" maxlength="100"></label>
+        <label>Amount, CHTA <input type="text" id="send-amount" inputmode="decimal" autocomplete="off"></label>
+        <label class="inline"><input type="checkbox" id="send-all"> Everything the wallet can spend, less the fee</label>
+        <label class="needs-pass" hidden>Wallet passphrase <input type="password" id="send-pass" autocomplete="current-password"></label>
+        <button type="submit" class="primary">Review</button>
+      </form>
+      <div class="confirm" id="send-confirm" hidden>
+        <dl class="pairs wide">
+          <dt>To</dt><dd><code id="send-c-to"></code></dd>
+          <dt>They receive</dt><dd class="mono" id="send-c-receives"></dd>
+          <dt>Fee</dt><dd class="mono" id="send-c-fee"></dd>
+          <dt>Leaves the wallet</dt><dd class="mono" id="send-c-total"></dd>
+        </dl>
+        <p class="muted small">A sent transaction cannot be called back. Check the address.</p>
+        <p><button class="primary" id="send-go">Send</button> <button class="btn" id="send-cancel">Cancel</button></p>
+      </div>
+      <p class="small" id="send-msg" role="status"></p>
+
       <h2>Keeping the wallet</h2>
       <p class="muted small">This wallet has no recovery words. Its keys live only in <code>wallet.dat</code> in the node's data directory, so a backup of that file is the way to keep it. Umbrel's backups include it.</p>
+      <details id="key-export">
+        <summary class="small">Show an address's private key</summary>
+        <p class="muted small">For moving coins to another wallet, such as Cheetahcoin Qt with <code>importprivkey</code>. Anyone who sees the key can spend what the address holds, now and later. This page is not encrypted on its way across your home network, so do this only on a network you trust, and never paste the key into a website.</p>
+        <form class="wallet-form" id="key-form" novalidate>
+          <label>Address <input type="text" id="key-addr" autocomplete="off" spellcheck="false" maxlength="100"></label>
+          <label class="needs-pass" hidden>Wallet passphrase <input type="password" id="key-pass" autocomplete="current-password"></label>
+          <label class="inline"><input type="checkbox" id="key-ok"> I understand that the key gives full control of these coins</label>
+          <button type="submit" class="primary">Show key</button>
+        </form>
+        <p class="key-out" id="key-out" hidden><code id="key-value"></code> <button class="copy" data-copy="key-value">Copy</button> <button class="copy" id="key-hide">Hide</button></p>
+        <p class="small" id="key-msg" role="status"></p>
+      </details>
 
       <h2>Receive</h2>
       <p class="muted small">Send CHTA to an address of this wallet. Each new address is a fresh one; earlier ones keep working.</p>
