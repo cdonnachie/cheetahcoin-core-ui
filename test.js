@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   throwIfWarmingUp, cached, classifyFetchError, peerNetwork, splitUnits,
-  encryptionOf, addressList, blockKind, blockMix,
+  encryptionOf, addressList, blockKind, blockMix, resetPeriods,
 } = require('./server.js');
 const { qrMatrix } = require('./public/qr.js');
 
@@ -35,10 +35,29 @@ test('block mix: counts each kind in the window, hashrate from normal blocks onl
     { time: 200, diff: 1000 }, // at the end, which is exclusive
   ];
   const mix = blockMix(points, 100, 200);
-  assert.deepEqual({ ...mix, hashrate: undefined }, { cheetah: 1, normal: 2, spike: 1, hashrate: undefined, seconds: 100 });
+  assert.deepEqual({ ...mix, hashrate: undefined },
+    { cheetah: 1, normal: 2, spike: 1, reset: 0, resetSeconds: 0, hashrate: undefined, seconds: 100 });
   // (1000 + 3000) * 2^32 hashes over 100 seconds; the spike's 2e10 must not count
   assert.equal(mix.hashrate, (4000 * 2 ** 32) / 100);
-  assert.deepEqual(blockMix([], 0, 0), { cheetah: 0, normal: 0, spike: 0, hashrate: 0, seconds: 0 });
+  assert.deepEqual(blockMix([], 0, 0), { cheetah: 0, normal: 0, spike: 0, reset: 0, resetSeconds: 0, hashrate: 0, seconds: 0 });
+});
+
+test('difficulty resets: the climb from 1 while blocks come 4x too fast', () => {
+  // Period p of 720 blocks at difficulty diff, one block every gap seconds from t0
+  const period = (p, diff, gap, t0) => Array.from({ length: 720 }, (_, i) => ({ height: p * 720 + i, time: t0 + i * gap, diff }));
+  const points = [
+    ...period(10, 6.4e6, 120, 0), // ordinary
+    ...period(11, 1, 1, 90000), // reset to 1
+    ...period(12, 4, 1, 91000), // climbing
+    ...period(13, 16, 60, 92000), // climbing, but no longer 4x too fast
+    ...period(14, 64, 1, 140000), // 4x, but the climb ended
+  ];
+  assert.deepEqual([...resetPeriods(points)], [11, 12]);
+  const mix = blockMix(points, 0, 200000);
+  assert.equal(mix.reset, 1440);
+  assert.equal(mix.resetSeconds, 2 * 719);
+  // An ordinary period at 4x the one before is not a reset
+  assert.deepEqual([...resetPeriods([...period(1, 100, 1, 0), ...period(2, 400, 1, 1000)])], []);
 });
 
 test('encryption state: never encrypted, locked, unlocked, and an unlock that ran out', () => {

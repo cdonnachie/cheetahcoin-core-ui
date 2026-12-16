@@ -126,17 +126,60 @@ function blockKind(difficulty) {
   return difficulty > 1e9 ? 'spike' : 'normal';
 }
 
+// Difficulty resets. When the block before a retarget is a cheetah block, the retarget starts
+// from its 0.002 and clamps to difficulty 1; from there it can rise only 4x per 720 blocks, so
+// thousands of near-free blocks come within hours. A retarget period belongs to such a climb
+// when its normal difficulty is 1, or 4x that of the period before, which belonged to one; and
+// it counts as a reset while its blocks came at least 4x faster than the target. Returns the
+// period numbers (height / 720).
+const RETARGET = 720;
+function resetPeriods(points) {
+  const periods = new Map(); // period -> {diff, first, last, count}
+  for (const p of points) {
+    if (p.height == null) continue;
+    const n = Math.floor(p.height / RETARGET);
+    let s = periods.get(n);
+    if (!s) periods.set(n, (s = { diff: null, first: p.time, last: p.time, count: 0 }));
+    s.count++;
+    s.first = Math.min(s.first, p.time);
+    s.last = Math.max(s.last, p.time);
+    if (s.diff == null && blockKind(p.diff) === 'normal') s.diff = p.diff;
+  }
+  const resets = new Set();
+  let climbing = false;
+  let prev = null;
+  for (const n of [...periods.keys()].sort((a, b) => a - b)) {
+    const s = periods.get(n);
+    const before = prev && prev.n === n - 1 ? prev.s : null;
+    const fast = s.count < 2 || (s.last - s.first) / (s.count - 1) < SPACING / 4;
+    climbing = fast && s.diff != null && (Math.abs(s.diff - 1) < 1e-6
+      || (climbing && before && before.diff != null && Math.abs(s.diff / before.diff - 4) < 0.01));
+    if (climbing) resets.add(n);
+    prev = { n, s };
+  }
+  return resets;
+}
+
 // Counts of each kind between start (inclusive) and end (exclusive), and the hashrate the
-// normal blocks imply: a block at difficulty 1 is 2^32 hashes of work.
-function blockMix(points, start, end) {
-  const mix = { cheetah: 0, normal: 0, spike: 0, hashrate: 0, seconds: end - start };
+// normal blocks imply: a block at difficulty 1 is 2^32 hashes of work. `reset` counts the normal
+// blocks of difficulty resets, and `resetSeconds` the time they took.
+function blockMix(points, start, end, resets = resetPeriods(points)) {
+  const mix = { cheetah: 0, normal: 0, spike: 0, reset: 0, resetSeconds: 0, hashrate: 0, seconds: end - start };
+  const spans = new Map();
   let work = 0;
   for (const p of points) {
     if (p.time < start || p.time >= end) continue;
     const kind = blockKind(p.diff);
     mix[kind]++;
     if (kind === 'normal') work += p.diff * 2 ** 32;
+    const n = p.height == null ? null : Math.floor(p.height / RETARGET);
+    if (kind === 'normal' && resets.has(n)) {
+      mix.reset++;
+      const s = spans.get(n);
+      spans.set(n, s ? [Math.min(s[0], p.time), Math.max(s[1], p.time)] : [p.time, p.time]);
+    }
   }
+  for (const [a, b] of spans.values()) mix.resetSeconds += b - a;
   mix.hashrate = mix.seconds > 0 ? work / mix.seconds : 0;
   return mix;
 }
@@ -451,7 +494,8 @@ async function mining() {
   const pending = await historyFor(KEEP, now);
   const result = { state: 'running', normal: { height: normal.height, difficulty: normal.difficulty, time: normal.time } };
   if (pending) return { ...result, windows: null, windowsState: pending.state, progress: pending.progress ?? null };
-  return { ...result, windows: { '24h': blockMix(history, now - DAY, now + 1), '7d': blockMix(history, now - KEEP, now + 1) } };
+  const resets = resetPeriods(history);
+  return { ...result, windows: { '24h': blockMix(history, now - DAY, now + 1, resets), '7d': blockMix(history, now - KEEP, now + 1, resets) } };
 }
 
 // Settings page: writes SETTINGS_DIR/settings.conf, which the node image reads at each start,
@@ -885,5 +929,5 @@ if (require.main === module) {
 
 module.exports = {
   throwIfWarmingUp, cached, classifyFetchError, peerNetwork, splitUnits, server,
-  encryptionOf, addressList, blockKind, blockMix,
+  encryptionOf, addressList, blockKind, blockMix, resetPeriods,
 };

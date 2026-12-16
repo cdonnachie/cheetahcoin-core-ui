@@ -64,6 +64,13 @@ anything else normal. The page shows:
   2^32 each) divided by the window's length. It is labelled as an estimate: cheetah blocks
   need almost no work, so they are left out, and the figure undercounts the hashing that
   went into blocks found as cheetah ones.
+- **Difficulty resets**: when the block before a retarget is a cheetah block, the retarget
+  starts from its 0.002 and clamps to difficulty 1, which can then rise only 4x per 720
+  blocks, so thousands of near-free blocks come within hours. A retarget period counts as a
+  reset when its normal difficulty is 1, or 4x that of a reset period just before it, and
+  its blocks came at least 4x faster than the two-minute target. The chart summary gives
+  their number and leaves them, and the time they took, out of its average block interval.
+  The hashrate estimate needs no correction: their work is tiny.
 
 The chart history is read only once the node has synchronised; until then the mix and the
 estimate say so. The classification is only right for the current rules: older blocks used

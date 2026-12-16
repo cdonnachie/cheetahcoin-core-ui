@@ -228,9 +228,15 @@
     const spanHours = (b.length * data.bucket) / 3600;
     const m = data.mix;
     const blocks = m.normal + m.cheetah + m.spike;
-    const avg = blocks ? (spanHours * 3600) / blocks : 0;
-    $('charts-summary').textContent = `${fmtInt(blocks)} blocks${blocks ? `, one every ${Math.floor(avg / 60)} min ${Math.round(avg % 60)} s on average` : ''}`
-      + ` · ${fmtInt(m.normal)} normal, ${fmtInt(m.cheetah)} cheetah, ${fmtInt(m.spike)} spike`
+    // The average leaves out difficulty resets: thousands of near-free blocks within hours
+    // would make it say nothing about ordinary mining
+    const reset = m.reset || 0;
+    const others = blocks - reset;
+    const avg = others ? (spanHours * 3600 - (m.resetSeconds || 0)) / others : 0;
+    const every = `one every ${Math.floor(avg / 60)} min ${Math.round(avg % 60)} s`;
+    $('charts-summary').textContent = `${fmtInt(blocks)} blocks`
+      + (others ? `, ${every} on average${reset ? ' outside difficulty resets' : ''}` : '')
+      + ` · ${fmtInt(m.normal)} normal${reset ? ` (${fmtInt(reset)} in difficulty resets)` : ''}, ${fmtInt(m.cheetah)} cheetah, ${fmtInt(m.spike)} spike`
       + (m.normal ? ` · estimated hashrate ${fmtHash(m.hashrate)}` : '');
     const hash = b.map((x) => x.hashrate);
     lineChart($('chart-hash'), hash, COLOR, fmtHash, 'Estimated hashrate, from normal blocks');
