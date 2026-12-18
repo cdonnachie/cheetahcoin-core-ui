@@ -189,6 +189,7 @@ function renderStatus(s) {
     ? `${fmtBytes(mempool.usage)} of ${fmtBytes(mempool.maxUsage)} used`
     : `${fmtBytes(mempool.usage)} used`;
   $('tip-age').textContent = chain.tipTime ? fmtAgo(chain.tipTime) : '–';
+  $('tip-age').dataset.time = chain.tipTime ? String(chain.tipTime) : '';
   $('tip-note').textContent = [chain.tipKind ? `${KIND_NAMES[chain.tipKind]} block` : '', chain.pruned ? 'Pruned' : 'Full chain']
     .filter(Boolean).join(' · ');
   $('traffic-in').textContent = `↓ ${fmtBytes(node.bytesRecv)}`;
@@ -241,7 +242,12 @@ function renderBlocks(blocks) {
     when.className = 'when small';
     when.title = `Difficulty ${fmtDifficulty(b.difficulty)}`;
     if (b.kind) when.append(kindSwatch(b.kind), `${KIND_NAMES[b.kind]} · `);
-    when.append(fmtAgo(b.time));
+    // The list is only redrawn on a new block, so the age keeps itself current (tickAges)
+    const ago = document.createElement('span');
+    ago.className = 'ago';
+    ago.dataset.time = String(b.time);
+    ago.textContent = fmtAgo(b.time);
+    when.append(ago);
     li.append(h, hash, when);
     if (b.hash === newHash) li.className = 'new';
     return li;
@@ -461,6 +467,9 @@ setInterval(pollStatus, STATUS_MS);
 setInterval(() => { if (!live) pollBlocks(); }, BLOCKS_MS);
 setInterval(() => { if (live) pollBlocks(); }, BLOCKS_MS * 8);
 setInterval(pollMining, MINING_MS);
+const tickAges = () => document.querySelectorAll('#blocks .ago, #tip-age[data-time]:not([data-time=""])')
+  .forEach((a) => { a.textContent = fmtAgo(Number(a.dataset.time)); });
+setInterval(tickAges, 1000);
 // The wallet's calls wait on the same lock a syncing node holds: read it only while it is shown
 setInterval(() => { if (!$('tab-wallet').hidden) pollWallet(); }, WALLET_MS);
 document.querySelector('.tabs [data-tab="wallet"]').addEventListener('click', pollWallet);
